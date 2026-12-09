@@ -1,0 +1,63 @@
+
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+
+metadata:
+  name: microservices
+
+spec:
+  goTemplate: true
+  goTemplateOptions:
+    - missingkey=error
+
+  generators:
+    - matrix:
+        generators:
+
+          # Generator 1: Microservices
+          - list:
+              elements:
+                - service: frontend
+                - service: backend
+                - service: worker
+
+          # Generator 2: Environments
+          - list:
+              elements:
+                - environment: dev
+                - environment: staging
+                - environment: prod
+
+  # Template: creates each Argo CD Application
+  template:
+    metadata:
+      name: '{{.service}}-{{.environment}}'
+      labels:
+        app: '{{.service}}'
+        environment: '{{.environment}}'
+
+    spec:
+      project: default
+
+      source:
+        repoURL: https://github.com/Patil-Atharva20/argocd-kustomize-lab.git
+        targetRevision: master
+        path: 'services/{{.service}}/overlays/{{.environment}}'
+
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: '{{.environment}}'
+
+      syncPolicy:
+        syncOptions:
+          - CreateNamespace=true
+
+  # Automatically sync dev and staging, but not prod
+  templatePatch: |
+    {{- if ne .environment "prod" }}
+    spec:
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+    {{- end }}
